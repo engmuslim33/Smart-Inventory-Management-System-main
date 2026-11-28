@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: api-gateway
-          image: ahmedwalid1410/ims-api-gateway:latest
+          image: elwany/ims-api-gateway:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4000

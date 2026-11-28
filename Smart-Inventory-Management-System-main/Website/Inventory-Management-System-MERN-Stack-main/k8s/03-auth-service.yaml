@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: auth-service
-          image: ahmedwalid1410/ims-auth-service:latest
+          image: elwany/ims-auth-service:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4001

@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: inventory-service
-          image: ahmedwalid1410/ims-inventory-service:latest
+          image: elwany/ims-inventory-service:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4004

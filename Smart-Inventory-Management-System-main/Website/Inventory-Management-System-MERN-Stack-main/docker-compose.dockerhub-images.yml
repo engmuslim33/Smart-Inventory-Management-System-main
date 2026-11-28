@@ -11,7 +11,7 @@ services:
       - ims-net
 
   auth-service:
-    image: ahmedwalid1410/ims-auth-service:latest
+    image: elwany/ims-auth-service:1.0.0
     container_name: ims-auth
     restart: unless-stopped
     environment:
@@ -27,7 +27,7 @@ services:
       - ims-net
 
   product-service:
-    image: ahmedwalid1410/ims-product-service:latest
+    image: elwany/ims-product-service:1.0.0
     container_name: ims-product
     restart: unless-stopped
     environment:
@@ -41,7 +41,7 @@ services:
       - ims-net
 
   order-service:
-    image: ahmedwalid1410/ims-order-service:latest
+    image: elwany/ims-order-service:1.0.0
     container_name: ims-order
     restart: unless-stopped
     environment:
@@ -57,7 +57,7 @@ services:
       - ims-net
 
   inventory-service:
-    image: ahmedwalid1410/ims-inventory-service:latest
+    image: elwany/ims-inventory-service:1.0.0
     container_name: ims-inventory
     restart: unless-stopped
     environment:
@@ -71,7 +71,7 @@ services:
       - ims-net
 
   statistics-service:
-    image: ahmedwalid1410/ims-statistics-service:latest
+    image: elwany/ims-statistics-service:1.0.0
     container_name: ims-statistics
     restart: unless-stopped
     environment:
@@ -93,7 +93,7 @@ services:
       - ims-net
 
   api-gateway:
-    image: ahmedwalid1410/ims-api-gateway:latest
+    image: elwany/ims-api-gateway:1.0.0
     container_name: ims-gateway
     restart: unless-stopped
     environment:
@@ -116,7 +116,7 @@ services:
       - ims-net
 
   frontend:
-    image: ahmedwalid1410/ims-frontend:latest
+    image: elwany/ims-frontend:1.0.0
     container_name: ims-frontend
     restart: unless-stopped
     depends_on:

@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: order-service
-          image: ahmedwalid1410/ims-order-service:latest
+          image: elwany/ims-order-service:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4003
