@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ahmedwalid1410/ims-frontend:latest
+          image: elwany/ims-frontend:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 80

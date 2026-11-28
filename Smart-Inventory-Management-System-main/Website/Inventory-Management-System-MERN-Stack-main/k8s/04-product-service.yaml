@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: product-service
-          image: ahmedwalid1410/ims-product-service:latest
+          image: elwany/ims-product-service:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4002

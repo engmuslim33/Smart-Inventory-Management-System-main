@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: statistics-service
-          image: ahmedwalid1410/ims-statistics-service:latest
+          image: elwany/ims-statistics-service:1.0.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4005
