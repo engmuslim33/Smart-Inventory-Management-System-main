@@ -4,6 +4,7 @@ const PUBLIC_PATHS = [
   /^\/api\/auth\/signin$/,
   /^\/api\/auth\/signup$/,
   /^\/health$/,
+  /^\/metrics$/,
 ];
 
 const isPublic = (path) => PUBLIC_PATHS.some((re) => re.test(path));

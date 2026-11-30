@@ -2,12 +2,15 @@ const express = require('express');
 const cors = require('cors');
 const { connectDB } = require('./config/databaseConfig');
 const orderRoutes = require('./routes/orderRoutes');
+const { metricsMiddleware, metricsEndpoint } = require('./metrics');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
+app.use(metricsMiddleware('order-service'));
 
 app.get('/health', (_req, res) => res.json({ status: 'ok', service: 'order-service' }));
+app.get('/metrics', metricsEndpoint);
 app.use('/api/orders', orderRoutes);
 
 const PORT = process.env.ORDER_SERVICE_PORT || 4003;

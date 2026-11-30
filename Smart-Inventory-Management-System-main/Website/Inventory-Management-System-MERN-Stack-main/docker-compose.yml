@@ -125,6 +125,46 @@ services:
     networks:
       - ims-net
 
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    container_name: ims-prometheus
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      - api-gateway
+      - auth-service
+      - product-service
+      - order-service
+      - inventory-service
+      - statistics-service
+    networks:
+      - ims-net
+
+  grafana:
+    image: grafana/grafana:13.3.2
+    container_name: ims-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me}
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "3001:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - ims-net
+
   frontend:
     build: ./Frontend
     image: ims/frontend:1.0.0
@@ -139,6 +179,8 @@ services:
 
 volumes:
   mongo-data:
+  prometheus-data:
+  grafana-data:
 
 networks:
   ims-net:
