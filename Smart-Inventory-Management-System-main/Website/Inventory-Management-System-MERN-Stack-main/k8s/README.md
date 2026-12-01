@@ -9,6 +9,8 @@ This directory deploys the Smart Inventory microservices on Kubernetes.
 - API Gateway
 - Nginx Frontend and Ingress
 - Horizontal Pod Autoscalers
+- Prometheus metrics collection and persistent time-series storage
+- Grafana with a pre-provisioned Prometheus datasource and IMS dashboard
 
 ## Prerequisites
 
@@ -25,17 +27,39 @@ This installs Local Path Provisioner and Ingress-NGINX as NodePort without creat
 
 ## Deploy
 
+Build and push the backend images containing the new /metrics endpoints:
+
+    REGISTRY_USER=elwany IMAGE_TAG=1.1.0 ./K8s_build_push_monitoring.sh
+
+If a different registry account is used, update the six backend image names in
+03-auth-service.yaml through 08-api-gateway.yaml to match that account.
+
     ./K8s_run.sh
 
 Verify the deployment:
 
     kubectl get pods,svc,ingress,pvc,hpa -n smart-inventory
 
+Confirm all Prometheus targets are healthy:
+
+    kubectl port-forward -n smart-inventory svc/prometheus 9090:9090
+
+Then open http://localhost:9090/targets.
+
 ## Access
 
 The Ingress hostname is `ims.local`. Map a Kubernetes node IP to `ims.local` in the client hosts file, allow TCP port 30080 from the client IP, then open:
 
     http://ims.local:30080
+
+Access Grafana from an administrator machine:
+
+    kubectl port-forward -n smart-inventory svc/grafana 3001:3000
+
+Open http://localhost:3001. The username is admin. K8s_run.sh prints the
+generated password after deployment. It can also be retrieved later:
+
+    kubectl get secret grafana-secrets -n smart-inventory -o jsonpath='{.data.admin-password}' | base64 --decode
 
 Test from a cluster node:
 
@@ -57,7 +81,8 @@ Stateless services scale between 1 and 3 replicas at 70 percent average CPU util
 
 ## Persistent Storage
 
-MongoDB uses the `smart-inventory-storage` StorageClass and `mongo-pvc` with 1Gi capacity and Retain reclaim policy.
+MongoDB, Prometheus and Grafana use the smart-inventory-storage StorageClass.
+Their PVC sizes are 1Gi, 2Gi and 1Gi respectively, with Retain reclaim policy.
 
 ## Stop and Start
 

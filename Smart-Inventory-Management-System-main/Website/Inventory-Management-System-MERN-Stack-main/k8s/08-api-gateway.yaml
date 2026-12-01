@@ -17,8 +17,8 @@ spec:
     spec:
       containers:
         - name: api-gateway
-          image: elwany/ims-api-gateway:1.0.0
-          imagePullPolicy: IfNotPresent
+          image: elwany/ims-api-gateway:1.1.0
+          imagePullPolicy: Always
           ports:
             - containerPort: 4000
           readinessProbe:

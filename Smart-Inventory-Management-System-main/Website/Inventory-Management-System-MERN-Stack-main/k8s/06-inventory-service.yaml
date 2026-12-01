@@ -17,8 +17,8 @@ spec:
     spec:
       containers:
         - name: inventory-service
-          image: elwany/ims-inventory-service:1.0.0
-          imagePullPolicy: IfNotPresent
+          image: elwany/ims-inventory-service:1.1.0
+          imagePullPolicy: Always
           ports:
             - containerPort: 4004
           readinessProbe:

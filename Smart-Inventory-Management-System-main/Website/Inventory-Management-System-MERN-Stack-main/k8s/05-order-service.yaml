@@ -17,8 +17,8 @@ spec:
     spec:
       containers:
         - name: order-service
-          image: elwany/ims-order-service:1.0.0
-          imagePullPolicy: IfNotPresent
+          image: elwany/ims-order-service:1.1.0
+          imagePullPolicy: Always
           ports:
             - containerPort: 4003
           readinessProbe:
