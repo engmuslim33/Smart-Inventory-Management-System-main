@@ -1,0 +1,17 @@
+---
+# dockerhub = سحب الصور الجاهزة | build = بناء من السورس على السيرفر
+compose_mode: dockerhub
+
+app_dir: /opt/ims
+compose_project_name: ims
+
+# مكان الملفات على الـ master
+project_src: /home/ubuntu/ims
+
+compose_files:
+  build: docker-compose.yml
+  dockerhub: docker-compose.dockerhub-images.yml
+
+jwt_expires_in: "1d"
+frontend_port: 3000
+gateway_port: 4000
