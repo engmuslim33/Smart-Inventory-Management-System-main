@@ -1,0 +1,6 @@
+---
+- name: Deploy IMS on the app server
+  hosts: app
+  roles:
+    - docker
+    - ims
