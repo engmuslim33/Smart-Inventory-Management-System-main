@@ -1,0 +1,3 @@
+.ims-vault-pass
+*.pem
+group_vars/app/vault.yml.bak
