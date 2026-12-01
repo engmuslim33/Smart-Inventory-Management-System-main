@@ -1,0 +1,65 @@
+---
+- name: Validate compose_mode
+  ansible.builtin.assert:
+    that: compose_mode in ['build', 'dockerhub']
+    fail_msg: "compose_mode must be build or dockerhub"
+
+- name: Create app directory
+  ansible.builtin.file:
+    path: "{{ app_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Copy compose file
+  ansible.builtin.copy:
+    src: "{{ project_src }}/{{ compose_files[compose_mode] }}"
+    dest: "{{ app_dir }}/{{ compose_files[compose_mode] }}"
+    mode: "0644"
+
+- name: Write .env (compose reads it automatically)
+  ansible.builtin.copy:
+    dest: "{{ app_dir }}/.env"
+    content: |
+      JWT_SECRET={{ vault_jwt_secret }}
+      JWT_EXPIRES_IN={{ jwt_expires_in }}
+    mode: "0600"
+  no_log: true
+
+- name: Sync Backend and Frontend sources (build mode only)
+  ansible.posix.synchronize:
+    src: "{{ project_src }}/{{ item }}/"
+    dest: "{{ app_dir }}/{{ item }}/"
+    delete: true
+    rsync_opts:
+      - "--exclude=node_modules"
+      - "--exclude=.git"
+  loop:
+    - Backend
+    - Frontend
+  when: compose_mode == 'build'
+
+- name: Deploy stack
+  community.docker.docker_compose_v2:
+    project_src: "{{ app_dir }}"
+    project_name: "{{ compose_project_name }}"
+    files:
+      - "{{ compose_files[compose_mode] }}"
+    build: "{{ 'always' if compose_mode == 'build' else 'never' }}"
+    pull: "{{ 'always' if compose_mode == 'dockerhub' else 'never' }}"
+    remove_orphans: true
+    state: present
+
+- name: Wait for API gateway port
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: "{{ gateway_port }}"
+    timeout: 120
+
+- name: Check frontend responds
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ frontend_port }}/"
+    status_code: 200
+  register: frontend_check
+  retries: 12
+  delay: 5
+  until: frontend_check.status == 200
