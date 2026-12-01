@@ -1,0 +1,230 @@
+name: Smart Inventory CI/CD
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: smart-inventory-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_DIR: Smart-Inventory-Management-System-main/Website/Inventory-Management-System-MERN-Stack-main
+  IMAGE_TAG: ${{ github.run_number }}
+  NAMESPACE: smart-inventory
+
+jobs:
+  backend-tests:
+    name: Backend tests (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - auth-service
+          - product-service
+          - order-service
+          - inventory-service
+          - statistics-service
+          - api-gateway
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        working-directory: ${{ env.APP_DIR }}/Backend/${{ matrix.service }}
+        run: npm install --no-audit --no-fund
+
+      - name: Run tests
+        working-directory: ${{ env.APP_DIR }}/Backend/${{ matrix.service }}
+        run: npm test
+
+  frontend-build:
+    name: Frontend build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install dependencies
+        working-directory: ${{ env.APP_DIR }}/Frontend
+        run: npm install --no-audit --no-fund
+
+      - name: Build frontend
+        working-directory: ${{ env.APP_DIR }}/Frontend
+        run: npm run build
+
+  build-and-push:
+    name: Build and push ${{ matrix.image }}
+    needs:
+      - backend-tests
+      - frontend-build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - image: ims-auth-service
+            context: Smart-Inventory-Management-System-main/Website/Inventory-Management-System-MERN-Stack-main/Backend/auth-service
+          - image: ims-product-service
+            context: Smart-Inventory-Management-System-main/Website/Inventory-Management-System-MERN-Stack-main/Backend/product-service
+          - image: ims-order-service
+            context: Smart-Inventory-Management-System-main/Website/Inventory-Management-System-MERN-Stack-main/Backend/order-service
+          - image: ims-inventory-service
+            context: Smart-Inventory-Management-System-main/Website/Inventory-Management-System-MERN-Stack-main/Backend/inventory-service
+          - image: ims-statistics-service
+            context: Smart-Inventory-Management-System-main/Website/Inventory-Management-System-MERN-Stack-main/Backend/statistics-service
+          - image: ims-api-gateway
+            context: Smart-Inventory-Management-System-main/Website/Inventory-Management-System-MERN-Stack-main/Backend/api-gateway
+          - image: ims-frontend
+            context: Smart-Inventory-Management-System-main/Website/Inventory-Management-System-MERN-Stack-main/Frontend
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          push: true
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/${{ matrix.image }}:${{ env.IMAGE_TAG }}
+          cache-from: type=gha,scope=${{ matrix.image }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.image }}
+
+  deploy:
+    name: Deploy to Kubernetes
+    needs: build-and-push
+    runs-on:
+      - self-hosted
+      - Linux
+      - X64
+      - kubernetes
+      - aws
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Verify Kubernetes access
+        run: |
+          set -euo pipefail
+          kubectl auth can-i patch deployments.apps -n "$NAMESPACE" | grep -qx yes
+          kubectl get deployments -n "$NAMESPACE"
+
+      - name: Prepare immutable deployment manifests
+        run: |
+          set -euo pipefail
+          case "$DOCKERHUB_USERNAME" in
+            ""|*[!a-zA-Z0-9_-]*)
+              echo "Invalid or missing DOCKERHUB_USERNAME"
+              exit 1
+              ;;
+          esac
+
+          DEPLOY_DIR="$RUNNER_TEMP/smart-inventory-k8s-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          rm -rf "$DEPLOY_DIR"
+          cp -a "$APP_DIR/k8s" "$DEPLOY_DIR"
+
+          for item in \
+            "03-auth-service.yaml:ims-auth-service" \
+            "04-product-service.yaml:ims-product-service" \
+            "05-order-service.yaml:ims-order-service" \
+            "06-inventory-service.yaml:ims-inventory-service" \
+            "07-statistics-service.yaml:ims-statistics-service" \
+            "08-api-gateway.yaml:ims-api-gateway" \
+            "09-frontend.yaml:ims-frontend"
+          do
+            manifest="${item%%:*}"
+            image="${item#*:}"
+            sed -i -E \
+              "s#(^[[:space:]]*image:[[:space:]]*).*/${image}:[^[:space:]]+#\\1${DOCKERHUB_USERNAME}/${image}:${IMAGE_TAG}#" \
+              "$DEPLOY_DIR/$manifest"
+
+            grep -q \
+              "image: ${DOCKERHUB_USERNAME}/${image}:${IMAGE_TAG}" \
+              "$DEPLOY_DIR/$manifest"
+          done
+
+          echo "DEPLOY_DIR=$DEPLOY_DIR" >> "$GITHUB_ENV"
+
+      - name: Apply Kubernetes manifests
+        run: |
+          set -euo pipefail
+          for manifest in \
+            "$DEPLOY_DIR/02-mongo.yaml" \
+            "$DEPLOY_DIR/03-auth-service.yaml" \
+            "$DEPLOY_DIR/04-product-service.yaml" \
+            "$DEPLOY_DIR/05-order-service.yaml" \
+            "$DEPLOY_DIR/06-inventory-service.yaml" \
+            "$DEPLOY_DIR/07-statistics-service.yaml" \
+            "$DEPLOY_DIR/08-api-gateway.yaml" \
+            "$DEPLOY_DIR/09-frontend.yaml" \
+            "$DEPLOY_DIR/10-ingress.yaml" \
+            "$DEPLOY_DIR/11-hpa.yaml"
+          do
+            test -f "$manifest"
+            kubectl apply -f "$manifest"
+          done
+
+      - name: Wait for application rollout
+        run: |
+          set -euo pipefail
+          for deployment in \
+            mongo \
+            auth-service \
+            product-service \
+            order-service \
+            inventory-service \
+            statistics-service \
+            api-gateway \
+            frontend
+          do
+            kubectl rollout status \
+              "deployment/$deployment" \
+              -n "$NAMESPACE" \
+              --timeout=5m
+          done
+
+      - name: Show deployment result
+        if: always()
+        run: |
+          kubectl get deployments,pods,services,ingress,hpa \
+            -n "$NAMESPACE" \
+            -o wide
+
+      - name: Clean temporary manifests
+        if: always()
+        run: |
+          if [ -n "${DEPLOY_DIR:-}" ] && [ -d "$DEPLOY_DIR" ]; then
+            rm -rf "$DEPLOY_DIR"
+          fi
