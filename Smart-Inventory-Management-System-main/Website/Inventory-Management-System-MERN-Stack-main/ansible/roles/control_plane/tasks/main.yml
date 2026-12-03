@@ -1,0 +1,108 @@
+---
+- name: Initialize the Kubernetes control plane
+  ansible.builtin.command:
+    cmd: >-
+      kubeadm init
+      --apiserver-advertise-address={{ node_private_ip }}
+      --pod-network-cidr={{ pod_network_cidr }}
+      --service-cidr={{ service_network_cidr }}
+      --node-name={{ inventory_hostname }}
+  args:
+    creates: /etc/kubernetes/admin.conf
+
+- name: Create the Kubernetes configuration directory
+  ansible.builtin.file:
+    path: "{{ kubernetes_admin_home }}/.kube"
+    state: directory
+    owner: "{{ kubernetes_admin_user }}"
+    group: "{{ kubernetes_admin_user }}"
+    mode: "0700"
+
+- name: Copy the Kubernetes admin configuration
+  ansible.builtin.copy:
+    src: /etc/kubernetes/admin.conf
+    dest: "{{ kubernetes_admin_home }}/.kube/config"
+    remote_src: true
+    owner: "{{ kubernetes_admin_user }}"
+    group: "{{ kubernetes_admin_user }}"
+    mode: "0600"
+
+- name: Wait for the Kubernetes API server
+  ansible.builtin.wait_for:
+    host: "{{ node_private_ip }}"
+    port: 6443
+    timeout: 180
+
+- name: Install Calico CNI
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - apply
+      - -f
+      - "https://raw.githubusercontent.com/projectcalico/calico/{{ calico_version }}/manifests/calico.yaml"
+  register: calico_apply
+  changed_when: "'created' in calico_apply.stdout or 'configured' in calico_apply.stdout"
+
+- name: Install ingress-nginx
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - apply
+      - -f
+      - "https://raw.githubusercontent.com/kubernetes/ingress-nginx/{{ ingress_nginx_version }}/deploy/static/provider/baremetal/deploy.yaml"
+  register: ingress_apply
+  changed_when: "'created' in ingress_apply.stdout or 'configured' in ingress_apply.stdout"
+
+- name: Install local path storage provisioner
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - apply
+      - -f
+      - "https://raw.githubusercontent.com/rancher/local-path-provisioner/{{ local_path_provisioner_version }}/deploy/local-path-storage.yaml"
+  register: storage_apply
+  changed_when: "'created' in storage_apply.stdout or 'configured' in storage_apply.stdout"
+
+- name: Wait for the ingress-nginx service
+  ansible.builtin.command:
+    cmd: >-
+      kubectl --kubeconfig=/etc/kubernetes/admin.conf
+      get service ingress-nginx-controller
+      --namespace ingress-nginx
+  register: ingress_service
+  changed_when: false
+  retries: 12
+  delay: 5
+  until: ingress_service.rc == 0
+
+- name: Configure the ingress controller HTTP NodePort
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - --kubeconfig=/etc/kubernetes/admin.conf
+      - patch
+      - service
+      - ingress-nginx-controller
+      - --namespace
+      - ingress-nginx
+      - --type
+      - merge
+      - --patch
+      - '{"spec":{"type":"NodePort","ports":[{"name":"http","port":80,"protocol":"TCP","targetPort":"http","nodePort":{{ ingress_http_node_port }}},{"name":"https","port":443,"protocol":"TCP","targetPort":"https"}]}}'
+  register: ingress_patch
+  changed_when: "'patched' in ingress_patch.stdout"
+
+- name: Generate a temporary worker join command
+  ansible.builtin.command:
+    cmd: kubeadm token create --ttl 1h --print-join-command
+  register: kubeadm_join
+  changed_when: false
+  no_log: true
+
+- name: Save the worker join command
+  ansible.builtin.set_fact:
+    kubeadm_join_command: "{{ kubeadm_join.stdout }}"
+  no_log: true

@@ -1,17 +1,14 @@
 ---
-# dockerhub = سحب الصور الجاهزة | build = بناء من السورس على السيرفر
-compose_mode: dockerhub
+kubernetes_minor_version: "v1.30"
 
-app_dir: /opt/ims
-compose_project_name: ims
+pod_network_cidr: "192.168.0.0/16"
+service_network_cidr: "10.96.0.0/12"
 
-# مكان الملفات على الـ master
-project_src: /home/ubuntu/ims
+calico_version: "v3.28.0"
+ingress_nginx_version: "controller-v1.11.3"
+local_path_provisioner_version: "v0.0.31"
 
-compose_files:
-  build: docker-compose.yml
-  dockerhub: docker-compose.dockerhub-images.yml
+ingress_http_node_port: 30080
 
-jwt_expires_in: "1d"
-frontend_port: 3000
-gateway_port: 4000
+kubernetes_admin_user: ubuntu
+kubernetes_admin_home: /home/ubuntu

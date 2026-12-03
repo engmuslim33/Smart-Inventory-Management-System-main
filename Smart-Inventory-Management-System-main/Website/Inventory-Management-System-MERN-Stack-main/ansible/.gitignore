@@ -1,3 +1,9 @@
-.ims-vault-pass
-*.pem
-group_vars/app/vault.yml.bak
+# Generated automatically by Terraform
+inventory.generated.ini
+
+# Ansible temporary files
+*.retry
+
+# Vault secrets
+group_vars/*/vault.yml
+.vault-password

@@ -1,0 +1,19 @@
+---
+- name: Check whether the worker already joined the cluster
+  ansible.builtin.stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: worker_kubelet_config
+
+- name: Join the worker to the Kubernetes cluster
+  ansible.builtin.command:
+    cmd: >-
+      {{ hostvars[groups['control_plane'][0]].kubeadm_join_command }}
+      --node-name={{ inventory_hostname }}
+  when: not worker_kubelet_config.stat.exists
+  no_log: true
+
+- name: Ensure kubelet is enabled and running
+  ansible.builtin.service:
+    name: kubelet
+    state: started
+    enabled: true
