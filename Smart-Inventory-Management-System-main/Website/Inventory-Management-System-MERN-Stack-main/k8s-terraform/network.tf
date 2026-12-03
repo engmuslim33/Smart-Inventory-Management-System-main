@@ -1,143 +1,173 @@
 resource "aws_vpc" "main" {
-  cidr_block           = "10.0.0.0/16"
+  cidr_block           = var.vpc_cidr
   enable_dns_support   = true
   enable_dns_hostnames = true
-  tags                 = { Name = "K8s-VPC" }
-}
 
-resource "aws_internet_gateway" "igw" {
-  vpc_id = aws_vpc.main.id
-  tags   = { Name = "K8s-IGW" }
-}
-
-# --- Public Subnets ---
-resource "aws_subnet" "public_a" {
-  vpc_id                  = aws_vpc.main.id
-  availability_zone       = "us-east-1a"
-  cidr_block              = "10.0.1.0/24"
-  map_public_ip_on_launch = true
-  tags                    = { Name = "Public-1a" }
-}
-
-resource "aws_subnet" "public_b" {
-  vpc_id                  = aws_vpc.main.id
-  availability_zone       = "us-east-1b"
-  cidr_block              = "10.0.2.0/24"
-  map_public_ip_on_launch = true
-  tags                    = { Name = "Public-1b" }
-}
-
-# --- Private Subnets ---
-resource "aws_subnet" "private_a" {
-  vpc_id            = aws_vpc.main.id
-  availability_zone = "us-east-1a"
-  cidr_block        = "10.0.11.0/24"
-  tags              = { Name = "Private-1a" }
-}
-
-resource "aws_subnet" "private_b" {
-  vpc_id            = aws_vpc.main.id
-  availability_zone = "us-east-1b"
-  cidr_block        = "10.0.12.0/24"
-  tags              = { Name = "Private-1b" }
-}
-
-# --- Routing ---
-resource "aws_route_table" "public_rt" {
-  vpc_id = aws_vpc.main.id
-  route {
-    cidr_block = "0.0.0.0/0"
-    gateway_id = aws_internet_gateway.igw.id
+  tags = {
+    Name    = "${var.project_name}-vpc"
+    Project = var.project_name
   }
 }
 
-resource "aws_route_table_association" "pub_a" {
-  subnet_id      = aws_subnet.public_a.id
-  route_table_id = aws_route_table.public_rt.id
-}
-
-resource "aws_route_table_association" "pub_b" {
-  subnet_id      = aws_subnet.public_b.id
-  route_table_id = aws_route_table.public_rt.id
-}
-
-# --- Security Groups ---
-resource "aws_security_group" "alb_sg" {
-  name   = "K8s-ALB-SG"
+resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
 
+  tags = {
+    Name    = "${var.project_name}-igw"
+    Project = var.project_name
+  }
+}
+
+resource "aws_subnet" "public" {
+  count = length(var.public_subnet_cidrs)
+
+  vpc_id                  = aws_vpc.main.id
+  cidr_block              = var.public_subnet_cidrs[count.index]
+  availability_zone       = var.availability_zones[count.index]
+  map_public_ip_on_launch = true
+
+  tags = {
+    Name    = "${var.project_name}-public-${count.index + 1}"
+    Project = var.project_name
+  }
+}
+
+resource "aws_route_table" "public" {
+  vpc_id = aws_vpc.main.id
+
+  route {
+    cidr_block = "0.0.0.0/0"
+    gateway_id = aws_internet_gateway.main.id
+  }
+
+  tags = {
+    Name    = "${var.project_name}-public-rt"
+    Project = var.project_name
+  }
+}
+
+resource "aws_route_table_association" "public" {
+  count = length(aws_subnet.public)
+
+  subnet_id      = aws_subnet.public[count.index].id
+  route_table_id = aws_route_table.public.id
+}
+
+resource "aws_security_group" "alb" {
+  name        = "${var.project_name}-alb-sg"
+  description = "Allow public HTTP traffic to the application load balancer"
+  vpc_id      = aws_vpc.main.id
+
   ingress {
+    description = "Public HTTP"
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
     cidr_blocks = ["0.0.0.0/0"]
   }
+
   egress {
+    description = "Allow outbound traffic"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
+
+  tags = {
+    Name    = "${var.project_name}-alb-sg"
+    Project = var.project_name
+  }
 }
 
-resource "aws_security_group" "k8s_nodes_sg" {
-  name   = "K8s-Nodes-SG"
-  vpc_id = aws_vpc.main.id
+resource "aws_security_group" "k8s_nodes" {
+  name        = "${var.project_name}-nodes-sg"
+  description = "Kubernetes control plane and worker node traffic"
+  vpc_id      = aws_vpc.main.id
 
-  # السماح بكل الترافيك الداخلي بين الـ Master والـ Workers
   ingress {
-    from_port = 0
-    to_port   = 0
-    protocol  = "-1"
-    self      = true
+    description = "Allow all communication between Kubernetes nodes"
+    from_port   = 0
+    to_port     = 0
+    protocol    = "-1"
+    self        = true
   }
 
-  # السماح بالدخول SSH
   ingress {
+    description = "Restricted SSH administration"
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+    cidr_blocks = [var.admin_cidr]
   }
 
-  # السماح للـ ALB بالوصول لبورتات NodePort (30000-32767)
   ingress {
-    from_port       = 30000
-    to_port         = 32767
+    description     = "Ingress NodePort traffic from the ALB"
+    from_port       = var.ingress_node_port
+    to_port         = var.ingress_node_port
     protocol        = "tcp"
-    security_groups = [aws_security_group.alb_sg.id]
+    security_groups = [aws_security_group.alb.id]
   }
 
   egress {
+    description = "Allow package and container image downloads"
     from_port   = 0
     to_port     = 0
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
+
+  tags = {
+    Name    = "${var.project_name}-nodes-sg"
+    Project = var.project_name
+  }
 }
 
-# --- ALB & Target Group ---
-resource "aws_lb" "alb" {
-  name               = "K8s-ALB"
+resource "aws_lb" "main" {
+  name               = "${var.project_name}-alb"
   internal           = false
   load_balancer_type = "application"
-  security_groups    = [aws_security_group.alb_sg.id]
-  subnets            = [aws_subnet.public_a.id, aws_subnet.public_b.id]
+  security_groups    = [aws_security_group.alb.id]
+  subnets            = aws_subnet.public[*].id
+
+  tags = {
+    Name    = "${var.project_name}-alb"
+    Project = var.project_name
+  }
 }
 
-resource "aws_lb_target_group" "k8s_tg" {
-  name     = "K8s-NodePort-TG"
-  port     = 30080
-  protocol = "HTTP"
-  vpc_id   = aws_vpc.main.id
+resource "aws_lb_target_group" "k8s_ingress" {
+  name        = "${var.project_name}-ingress"
+  port        = var.ingress_node_port
+  protocol    = "HTTP"
+  target_type = "instance"
+  vpc_id      = aws_vpc.main.id
+
+  health_check {
+    enabled             = true
+    path                = "/"
+    port                = "traffic-port"
+    protocol            = "HTTP"
+    matcher             = "200-499"
+    interval            = 30
+    timeout             = 5
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+  }
+
+  tags = {
+    Name    = "${var.project_name}-ingress-targets"
+    Project = var.project_name
+  }
 }
 
 resource "aws_lb_listener" "http" {
-  load_balancer_arn = aws_lb.alb.arn
+  load_balancer_arn = aws_lb.main.arn
   port              = 80
   protocol          = "HTTP"
+
   default_action {
     type             = "forward"
-    target_group_arn = aws_lb_target_group.k8s_tg.arn
+    target_group_arn = aws_lb_target_group.k8s_ingress.arn
   }
 }
