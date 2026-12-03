@@ -222,7 +222,7 @@ Images pushed (replace `<your-dockerhub-user>`):
 All routes (except `/api/auth/signup` and `/api/auth/signin`) require an
 `Authorization: Bearer <jwt>` header.
 
----
+-----------------------------------------------------------------------------------
 
 ## License
 MIT
