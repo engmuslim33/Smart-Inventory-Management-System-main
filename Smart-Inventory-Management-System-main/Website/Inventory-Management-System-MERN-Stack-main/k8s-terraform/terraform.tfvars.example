@@ -1,0 +1,18 @@
+# Copy this file to terraform.tfvars and update the values.
+# Do not commit terraform.tfvars to Git.
+
+aws_region  = "us-east-1"
+project_name = "smart-inventory"
+
+# Replace with the public IP of the machine running Terraform/Ansible.
+admin_cidr = "203.0.113.10/32"
+
+ssh_key_name         = "smart-inventory-k8s-key"
+ssh_public_key_path  = "~/.ssh/id_rsa.pub"
+ssh_private_key_path = "~/.ssh/id_rsa"
+
+master_instance_type = "t3.medium"
+worker_instance_type = "t3.medium"
+worker_count         = 2
+
+ingress_node_port = 30080

@@ -1,0 +1,14 @@
+---
+kubernetes_minor_version: "v1.30"
+
+pod_network_cidr: "192.168.0.0/16"
+service_network_cidr: "10.96.0.0/12"
+
+calico_version: "v3.28.0"
+ingress_nginx_version: "controller-v1.11.3"
+local_path_provisioner_version: "v0.0.31"
+
+ingress_http_node_port: 30080
+
+kubernetes_admin_user: ubuntu
+kubernetes_admin_home: /home/ubuntu

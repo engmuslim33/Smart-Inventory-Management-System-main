@@ -1,0 +1,62 @@
+---
+- name: Prepare all Kubernetes nodes
+  hosts: k8s_cluster
+  become: true
+  gather_facts: true
+  roles:
+    - common
+    - containerd
+    - kubernetes
+
+- name: Initialize the Kubernetes control plane
+  hosts: control_plane
+  become: true
+  gather_facts: true
+  roles:
+    - control_plane
+
+- name: Join the Kubernetes worker nodes
+  hosts: workers
+  become: true
+  gather_facts: true
+  roles:
+    - worker
+
+- name: Validate the Kubernetes cluster
+  hosts: control_plane
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Wait until all Kubernetes nodes are Ready
+      ansible.builtin.command:
+        cmd: kubectl --kubeconfig=/etc/kubernetes/admin.conf get nodes --no-headers
+      register: cluster_nodes
+      changed_when: false
+      retries: 20
+      delay: 15
+      until:
+        - cluster_nodes.rc == 0
+        - (cluster_nodes.stdout_lines | length) == (groups['k8s_cluster'] | length)
+        - "'NotReady' not in cluster_nodes.stdout"
+
+    - name: Wait for ingress-nginx controller
+      ansible.builtin.command:
+        cmd: >-
+          kubectl --kubeconfig=/etc/kubernetes/admin.conf
+          rollout status deployment/ingress-nginx-controller
+          --namespace ingress-nginx
+          --timeout=300s
+      changed_when: false
+
+    - name: Wait for local path provisioner
+      ansible.builtin.command:
+        cmd: >-
+          kubectl --kubeconfig=/etc/kubernetes/admin.conf
+          rollout status deployment/local-path-provisioner
+          --namespace local-path-storage
+          --timeout=300s
+      changed_when: false
+
+    - name: Display Kubernetes nodes
+      ansible.builtin.debug:
+        var: cluster_nodes.stdout_lines

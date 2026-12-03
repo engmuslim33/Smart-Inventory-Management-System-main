@@ -1,0 +1,20 @@
+# Terraform working directory
+.terraform/
+
+# Terraform state files may contain secrets
+*.tfstate
+*.tfstate.*
+
+# Local variable files
+*.tfvars
+*.tfvars.json
+!terraform.tfvars.example
+
+# Terraform plans and crash logs
+*.tfplan
+crash.log
+crash.*.log
+
+# Local CLI configuration
+.terraformrc
+terraform.rc
