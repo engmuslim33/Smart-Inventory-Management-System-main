@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: auth-service
-          image: elwany/ims-auth-service:1.1.0
+          image: elwany/ims-auth-service:1.2.0
           imagePullPolicy: Always
           ports:
             - containerPort: 4001
@@ -63,10 +63,13 @@ kind: Service
 metadata:
   name: auth-service
   namespace: smart-inventory
+  labels:
+    monitoring: smart-inventory
 spec:
   selector:
     app: auth-service
   ports:
-    - port: 4001
+    - name: metrics
+      port: 4001
       targetPort: 4001
   type: ClusterIP

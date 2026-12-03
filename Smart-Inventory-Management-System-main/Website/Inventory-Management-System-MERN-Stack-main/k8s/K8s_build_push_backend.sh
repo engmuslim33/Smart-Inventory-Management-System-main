@@ -4,7 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 REGISTRY_USER="${REGISTRY_USER:-elwany}"
-IMAGE_TAG="${IMAGE_TAG:-1.1.0}"
+IMAGE_TAG="${IMAGE_TAG:-1.2.0}"
 
 for service in \
   auth-service \
@@ -19,4 +19,4 @@ do
   docker push "$image"
 done
 
-echo "Backend monitoring images pushed with tag $IMAGE_TAG."
+echo "Backend images pushed with tag $IMAGE_TAG."

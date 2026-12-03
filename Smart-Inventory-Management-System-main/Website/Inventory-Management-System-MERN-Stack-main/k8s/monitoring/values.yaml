@@ -1,0 +1,21 @@
+# Test-only storage: Prometheus and Grafana data is lost when pods are replaced.
+prometheus:
+  prometheusSpec:
+    serviceMonitorNamespaceSelector: {}
+    serviceMonitorSelector:
+      matchLabels:
+        release: monitoring
+    storageSpec: {}
+
+grafana:
+  persistence:
+    enabled: false
+  sidecar:
+    dashboards:
+      enabled: true
+      label: grafana_dashboard
+      labelValue: "1"
+      searchNamespace: monitoring
+    datasources:
+      defaultDatasourceEnabled: true
+      uid: prometheus

@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: product-service
-          image: elwany/ims-product-service:1.1.0
+          image: elwany/ims-product-service:1.2.0
           imagePullPolicy: Always
           ports:
             - containerPort: 4002
@@ -53,10 +53,13 @@ kind: Service
 metadata:
   name: product-service
   namespace: smart-inventory
+  labels:
+    monitoring: smart-inventory
 spec:
   selector:
     app: product-service
   ports:
-    - port: 4002
+    - name: metrics
+      port: 4002
       targetPort: 4002
   type: ClusterIP

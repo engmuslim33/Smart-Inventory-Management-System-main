@@ -19,7 +19,7 @@
       "gridPos": { "h": 8, "w": 16, "x": 8, "y": 0 },
       "id": 2,
       "options": { "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
-      "targets": [{ "editorMode": "code", "expr": "sum by (service) (rate(ims_http_request_duration_seconds_count[5m]))", "legendFormat": "{{service}}", "range": true, "refId": "A" }],
+      "targets": [{ "editorMode": "code", "expr": "sum by (app_service) (rate(ims_http_request_duration_seconds_count[5m]))", "legendFormat": "{{app_service}}", "range": true, "refId": "A" }],
       "title": "Request Rate",
       "type": "timeseries"
     },
@@ -29,7 +29,7 @@
       "gridPos": { "h": 8, "w": 24, "x": 0, "y": 8 },
       "id": 3,
       "options": { "legend": { "calcs": [], "displayMode": "list", "placement": "bottom", "showLegend": true }, "tooltip": { "mode": "multi", "sort": "desc" } },
-      "targets": [{ "editorMode": "code", "expr": "histogram_quantile(0.95, sum by (le, service) (rate(ims_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{service}} p95", "range": true, "refId": "A" }],
+      "targets": [{ "editorMode": "code", "expr": "histogram_quantile(0.95, sum by (le, app_service) (rate(ims_http_request_duration_seconds_bucket[5m])))", "legendFormat": "{{app_service}} p95", "range": true, "refId": "A" }],
       "title": "HTTP Latency (p95)",
       "type": "timeseries"
     }

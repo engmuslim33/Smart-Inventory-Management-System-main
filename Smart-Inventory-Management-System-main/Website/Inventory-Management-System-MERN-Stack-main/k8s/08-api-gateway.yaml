@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: api-gateway
-          image: elwany/ims-api-gateway:1.1.0
+          image: elwany/ims-api-gateway:1.2.0
           imagePullPolicy: Always
           ports:
             - containerPort: 4000
@@ -66,10 +66,13 @@ kind: Service
 metadata:
   name: api-gateway
   namespace: smart-inventory
+  labels:
+    monitoring: smart-inventory
 spec:
   selector:
     app: api-gateway
   ports:
-    - port: 4000
+    - name: metrics
+      port: 4000
       targetPort: 4000
   type: ClusterIP

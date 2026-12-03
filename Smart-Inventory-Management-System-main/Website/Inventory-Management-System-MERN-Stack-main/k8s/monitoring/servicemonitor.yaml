@@ -1,0 +1,18 @@
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: smart-inventory
+  namespace: smart-inventory
+  labels:
+    release: monitoring
+spec:
+  namespaceSelector:
+    matchNames:
+      - smart-inventory
+  selector:
+    matchLabels:
+      monitoring: smart-inventory
+  endpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s

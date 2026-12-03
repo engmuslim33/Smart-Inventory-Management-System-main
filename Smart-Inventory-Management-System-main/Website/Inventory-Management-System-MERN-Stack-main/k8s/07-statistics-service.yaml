@@ -17,7 +17,7 @@ spec:
     spec:
       containers:
         - name: statistics-service
-          image: elwany/ims-statistics-service:1.1.0
+          image: elwany/ims-statistics-service:1.2.0
           imagePullPolicy: Always
           ports:
             - containerPort: 4005
@@ -61,10 +61,13 @@ kind: Service
 metadata:
   name: statistics-service
   namespace: smart-inventory
+  labels:
+    monitoring: smart-inventory
 spec:
   selector:
     app: statistics-service
   ports:
-    - port: 4005
+    - name: metrics
+      port: 4005
       targetPort: 4005
   type: ClusterIP

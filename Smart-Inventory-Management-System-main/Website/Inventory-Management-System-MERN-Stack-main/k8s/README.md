@@ -1,99 +1,110 @@
-# Smart Inventory Management - Kubernetes
+# Smart Inventory on Kubernetes
 
-This directory deploys the Smart Inventory microservices on Kubernetes.
+## Architecture
 
-## Components
+- Terraform provisions infrastructure; Ansible prepares Kubernetes and Helm.
+- Application workloads run in namespace `smart-inventory`.
+- The Helm release `monitoring` of kube-prometheus-stack runs in namespace
+  `monitoring`. It provides Prometheus, Grafana, node-exporter and
+  kube-state-metrics.
+- The application ServiceMonitor discovers each ready backend Pod via its
+  Service, including additional replicas created by the HPA.
+- Prometheus and Grafana use ephemeral storage for initial testing. Their data
+  can be lost when Pods are replaced. Choose a suitable StorageClass and set
+  persistence in Helm values before production.
 
-- MongoDB 7 with persistent storage
-- Auth, Product, Order, Inventory and Statistics services
-- API Gateway
-- Nginx Frontend and Ingress
-- Horizontal Pod Autoscalers
-- Prometheus metrics collection and persistent time-series storage
-- Grafana with a pre-provisioned Prometheus datasource and IMS dashboard
+The application MongoDB PVC is separate: it still requires the
+`smart-inventory-storage` StorageClass backed by Local Path Provisioner.
+Monitoring does not use that StorageClass.
 
 ## Prerequisites
 
-- Kubernetes cluster and kubectl
-- Helm 3
-- Metrics Server
-- Internet access for images and Helm charts
+You need a working cluster, kubectl access, Helm, Docker with registry access,
+OpenSSL, Metrics Server, an ingress controller and Local Path Provisioner.
+The existing `K8s_Prerequisites.sh` installs Local Path Provisioner and
+Ingress-NGINX; coordinate this with your Ansible setup to avoid installing
+duplicate controllers. It expects Metrics Server to be installed separately.
 
-Install cluster prerequisites:
+## Build and deploy the application
 
-    ./K8s_Prerequisites.sh
+The backend images must contain the current metrics changes. Build and push them
+to a registry accessible to your cluster:
 
-This installs Local Path Provisioner and Ingress-NGINX as NodePort without creating an AWS Load Balancer.
+    docker login
+    REGISTRY_USER=elwany IMAGE_TAG=1.2.0 bash ./K8s_build_push_backend.sh
 
-## Deploy
+If you use a different registry account or tag, update the six image names in
+the backend manifests to match. Ensure the frontend image is also available.
+Use an immutable new tag for subsequent builds; updating an image under the
+same tag does not by itself restart existing Pods.
 
-Build and push the backend images containing the new /metrics endpoints:
-
-    REGISTRY_USER=elwany IMAGE_TAG=1.1.0 ./K8s_build_push_monitoring.sh
-
-If a different registry account is used, update the six backend image names in
-03-auth-service.yaml through 08-api-gateway.yaml to match that account.
-
-    ./K8s_run.sh
-
-Verify the deployment:
-
+    bash ./K8s_run.sh
     kubectl get pods,svc,ingress,pvc,hpa -n smart-inventory
 
-Confirm all Prometheus targets are healthy:
+The app is exposed through the existing ingress at `ims.local:30080`, when
+using the provided ingress-controller configuration. Map that hostname to the
+appropriate node IP. The deployment script creates `ims-secrets` if absent.
 
-    kubectl port-forward -n smart-inventory svc/prometheus 9090:9090
+## Install monitoring
 
-Then open http://localhost:9090/targets.
+Use this section only if Ansible has not already installed kube-prometheus-stack.
+If Ansible manages the release, apply [monitoring/values.yaml](monitoring/values.yaml)
+through Ansible instead; do not create a second release.
 
-## Access
+    helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+    helm repo update
+    helm search repo prometheus-community/kube-prometheus-stack --versions
 
-The Ingress hostname is `ims.local`. Map a Kubernetes node IP to `ims.local` in the client hosts file, allow TCP port 30080 from the client IP, then open:
+Choose and pin a chart version compatible with your Kubernetes cluster:
 
-    http://ims.local:30080
+    CHART_VERSION="REPLACE_WITH_CHART_VERSION"
+    helm upgrade --install monitoring prometheus-community/kube-prometheus-stack \
+      --namespace monitoring --create-namespace \
+      --version "$CHART_VERSION" -f monitoring/values.yaml --wait
 
-Access Grafana from an administrator machine:
+The values select ServiceMonitors labelled `release: monitoring` across
+namespaces. If an existing stack uses different selectors, update its values
+or the ServiceMonitor labels to match, while retaining the stack's own monitors.
+The dashboard assumes the Grafana Prometheus datasource UID is `prometheus`.
 
-    kubectl port-forward -n smart-inventory svc/grafana 3001:3000
+Once the Operator and CRDs are ready, apply the application monitor and
+dashboard:
 
-Open http://localhost:3001. The username is admin. K8s_run.sh prints the
-generated password after deployment. It can also be retrieved later:
+    kubectl apply -f monitoring/servicemonitor.yaml
+    kubectl apply -f monitoring/dashboard-configmap.yaml
+    kubectl get servicemonitor -n smart-inventory
 
-    kubectl get secret grafana-secrets -n smart-inventory -o jsonpath='{.data.admin-password}' | base64 --decode
+Access the services locally:
 
-Test from a cluster node:
+    kubectl port-forward -n monitoring svc/monitoring-kube-prometheus-prometheus 9090:9090
+    kubectl port-forward -n monitoring svc/monitoring-grafana 3001:80
 
-    curl -I -H 'Host: ims.local' http://NODE_INTERNAL_IP:30080
+Run these commands in separate terminals. Open http://localhost:9090/targets
+and http://localhost:3001. Service names assume the release name `monitoring`;
+check `kubectl get svc -n monitoring` if your release differs. The generated
+Grafana admin password can be retrieved by an authorized cluster administrator:
 
-## Health and Resources
+    kubectl get secret -n monitoring monitoring-grafana -o jsonpath='{.data.admin-password}' | base64 --decode
 
-Backend services use HTTP probes on `/health`. The frontend uses `/`. MongoDB uses TCP port 27017.
+Look for the **Smart Inventory Overview** dashboard and confirm all six
+application Services have healthy targets. Multiple replicas result in multiple
+targets. Request-rate and latency panels need application traffic and enough
+scrape samples before displaying rates.
 
-Application services request 50m CPU and 64Mi memory, with limits of 250m CPU and 256Mi memory.
+To inspect one endpoint directly:
 
-MongoDB requests 100m CPU and 128Mi memory, with limits of 500m CPU and 512Mi memory.
+    kubectl port-forward -n smart-inventory svc/api-gateway 4000:4000
+    curl http://localhost:4000/metrics
 
-## Autoscaling
+## Migrating from the old standalone monitoring
 
-Stateless services scale between 1 and 3 replicas at 70 percent average CPU utilization.
+The old standalone Kubernetes Prometheus/Grafana manifests are no longer part
+of this directory or the application deploy script. Existing cluster resources
+are not automatically removed or changed. Before enabling the new stack,
+inventory any old Deployments, Services and PVCs in `smart-inventory` and
+plan a migration with your cluster administrator. Preserve or back up data as
+needed; deleting a Deployment does not migrate dashboards or history.
 
-    kubectl get hpa -n smart-inventory
-
-## Persistent Storage
-
-MongoDB, Prometheus and Grafana use the smart-inventory-storage StorageClass.
-Their PVC sizes are 1Gi, 2Gi and 1Gi respectively, with Retain reclaim policy.
-
-## Stop and Start
-
-Stop workloads while preserving services and MongoDB data:
-
-    ./K8s_Stop.sh
-
-Start workloads again:
-
-    ./K8s_run.sh
-
-## Secrets
-
-`01-secret.example` is documentation only. `K8s_run.sh` creates the real `ims-secrets` Secret with a random JWT secret when it is missing.
+The Compose monitoring files under `../monitoring` are for local Docker
+Compose only and are not deployed by Kubernetes. Stopping or starting the
+application scripts does not manage the separate monitoring release.
