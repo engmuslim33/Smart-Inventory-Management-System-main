@@ -1,6 +1,0 @@
----
-# انسخ الملف ده باسم vault.yml، حط السر، وبعدين شفّره:
-#   cp vault.yml.example vault.yml
-#   openssl rand -hex 32
-#   ansible-vault encrypt group_vars/app/vault.yml --vault-password-file ~/.ims-vault-pass
-vault_jwt_secret: "PASTE_THE_RANDOM_HEX_HERE"
