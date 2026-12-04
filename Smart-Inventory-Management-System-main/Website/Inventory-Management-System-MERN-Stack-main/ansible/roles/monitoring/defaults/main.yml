@@ -1,0 +1,24 @@
+---
+monitoring_helm_version: "v3.19.4"
+monitoring_chart_version: "94.4.1"
+
+monitoring_release_name: monitoring
+monitoring_namespace: monitoring
+
+monitoring_chart_ref: prometheus-community/kube-prometheus-stack
+monitoring_repo_name: prometheus-community
+monitoring_repo_url: "https://prometheus-community.github.io/helm-charts"
+
+monitoring_alertmanager_enabled: false
+monitoring_helm_timeout: 10m
+
+monitoring_kubeconfig: /etc/kubernetes/admin.conf
+monitoring_remote_dir: /opt/smart-inventory/monitoring
+
+monitoring_values_source: "{{ playbook_dir }}/../k8s/monitoring/values.yaml"
+monitoring_servicemonitor_source: "{{ playbook_dir }}/../k8s/monitoring/servicemonitor.yaml"
+monitoring_dashboard_source: "{{ playbook_dir }}/../k8s/monitoring/dashboard-configmap.yaml"
+
+monitoring_helm_arch_map:
+  x86_64: amd64
+  aarch64: arm64

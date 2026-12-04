@@ -60,3 +60,12 @@
     - name: Display Kubernetes nodes
       ansible.builtin.debug:
         var: cluster_nodes.stdout_lines
+
+- name: Deploy Prometheus and Grafana monitoring
+  hosts: control_plane
+  become: true
+  gather_facts: true
+  roles:
+    - monitoring
+  tags:
+    - monitoring

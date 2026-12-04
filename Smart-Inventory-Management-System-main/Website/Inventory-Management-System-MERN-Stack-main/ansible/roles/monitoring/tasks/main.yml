@@ -1,0 +1,217 @@
+---
+- name: Validate the control-plane architecture
+  ansible.builtin.assert:
+    that:
+      - ansible_architecture in monitoring_helm_arch_map
+    fail_msg: "Unsupported architecture: {{ ansible_architecture }}"
+
+- name: Check monitoring source files on the Ansible controller
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ monitoring_values_source }}"
+    - "{{ monitoring_servicemonitor_source }}"
+    - "{{ monitoring_dashboard_source }}"
+  register: monitoring_source_files
+  delegate_to: localhost
+  become: false
+
+- name: Validate monitoring source files
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isreg
+    fail_msg: "Required monitoring file is missing: {{ item.item }}"
+  loop: "{{ monitoring_source_files.results }}"
+
+- name: Read the installed Helm version
+  ansible.builtin.command:
+    argv:
+      - helm
+      - version
+      - --short
+  register: monitoring_helm_current
+  changed_when: false
+  failed_when: false
+
+- name: Determine whether Helm must be installed
+  ansible.builtin.set_fact:
+    monitoring_helm_install_required: >-
+      {{
+        monitoring_helm_current.rc != 0 or
+        monitoring_helm_version not in monitoring_helm_current.stdout
+      }}
+
+- name: Download the pinned Helm archive
+  ansible.builtin.get_url:
+    url: >-
+      https://get.helm.sh/helm-{{ monitoring_helm_version }}-linux-{{
+      monitoring_helm_arch_map[ansible_architecture] }}.tar.gz
+    dest: "/tmp/helm-{{ monitoring_helm_version }}.tar.gz"
+    mode: "0644"
+  when: monitoring_helm_install_required | bool
+
+- name: Create Helm extraction directory
+  ansible.builtin.file:
+    path: /tmp/helm-monitoring-install
+    state: directory
+    mode: "0755"
+  when: monitoring_helm_install_required | bool
+
+- name: Extract Helm
+  ansible.builtin.unarchive:
+    src: "/tmp/helm-{{ monitoring_helm_version }}.tar.gz"
+    dest: /tmp/helm-monitoring-install
+    remote_src: true
+  when: monitoring_helm_install_required | bool
+
+- name: Install Helm
+  ansible.builtin.copy:
+    src: >-
+      /tmp/helm-monitoring-install/linux-{{
+      monitoring_helm_arch_map[ansible_architecture] }}/helm
+    dest: /usr/local/bin/helm
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0755"
+  when: monitoring_helm_install_required | bool
+
+- name: Verify Helm
+  ansible.builtin.command:
+    argv:
+      - helm
+      - version
+      - --short
+  register: monitoring_helm_verified
+  changed_when: false
+  failed_when: monitoring_helm_version not in monitoring_helm_verified.stdout
+
+- name: Create remote monitoring directory
+  ansible.builtin.file:
+    path: "{{ monitoring_remote_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Copy monitoring files to the control plane
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ monitoring_remote_dir }}/{{ item.dest }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - src: "{{ monitoring_values_source }}"
+      dest: values.yaml
+    - src: "{{ monitoring_servicemonitor_source }}"
+      dest: servicemonitor.yaml
+    - src: "{{ monitoring_dashboard_source }}"
+      dest: dashboard-configmap.yaml
+
+- name: Add Prometheus Community Helm repository
+  ansible.builtin.command:
+    argv:
+      - helm
+      - repo
+      - add
+      - "{{ monitoring_repo_name }}"
+      - "{{ monitoring_repo_url }}"
+      - --force-update
+  changed_when: false
+
+- name: Update Helm repositories
+  ansible.builtin.command:
+    argv:
+      - helm
+      - repo
+      - update
+  changed_when: false
+
+- name: Install or upgrade kube-prometheus-stack
+  ansible.builtin.command:
+    argv:
+      - helm
+      - upgrade
+      - --install
+      - "{{ monitoring_release_name }}"
+      - "{{ monitoring_chart_ref }}"
+      - --namespace
+      - "{{ monitoring_namespace }}"
+      - --create-namespace
+      - --version
+      - "{{ monitoring_chart_version }}"
+      - --values
+      - "{{ monitoring_remote_dir }}/values.yaml"
+      - --set
+      - "alertmanager.enabled={{ monitoring_alertmanager_enabled | string | lower }}"
+      - --wait
+      - --timeout
+      - "{{ monitoring_helm_timeout }}"
+  register: monitoring_helm_upgrade
+  environment:
+    KUBECONFIG: "{{ monitoring_kubeconfig }}"
+  changed_when: >-
+    'has been upgraded' in monitoring_helm_upgrade.stdout or
+    'has been installed' in monitoring_helm_upgrade.stdout
+
+- name: Wait for the ServiceMonitor CRD
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - "--kubeconfig={{ monitoring_kubeconfig }}"
+      - wait
+      - --for=condition=Established
+      - crd/servicemonitors.monitoring.coreos.com
+      - --timeout=180s
+  changed_when: false
+
+- name: Create the application namespace if required
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - "--kubeconfig={{ monitoring_kubeconfig }}"
+      - create
+      - namespace
+      - smart-inventory
+  register: monitoring_application_namespace
+  changed_when: monitoring_application_namespace.rc == 0
+  failed_when:
+    - monitoring_application_namespace.rc != 0
+    - "'AlreadyExists' not in monitoring_application_namespace.stderr"
+
+- name: Apply the Smart Inventory ServiceMonitor
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - "--kubeconfig={{ monitoring_kubeconfig }}"
+      - apply
+      - -f
+      - "{{ monitoring_remote_dir }}/servicemonitor.yaml"
+  register: monitoring_servicemonitor_apply
+  changed_when: >-
+    'created' in monitoring_servicemonitor_apply.stdout or
+    'configured' in monitoring_servicemonitor_apply.stdout
+
+- name: Apply the Smart Inventory Grafana dashboard
+  ansible.builtin.command:
+    argv:
+      - kubectl
+      - "--kubeconfig={{ monitoring_kubeconfig }}"
+      - apply
+      - -f
+      - "{{ monitoring_remote_dir }}/dashboard-configmap.yaml"
+  register: monitoring_dashboard_apply
+  changed_when: >-
+    'created' in monitoring_dashboard_apply.stdout or
+    'configured' in monitoring_dashboard_apply.stdout
+
+- name: Display monitoring information
+  ansible.builtin.debug:
+    msg:
+      - "Helm release: {{ monitoring_release_name }}"
+      - "Chart version: {{ monitoring_chart_version }}"
+      - "Monitoring namespace: {{ monitoring_namespace }}"
+      - "Grafana dashboard: Smart Inventory Overview"
+      - "Alertmanager enabled: {{ monitoring_alertmanager_enabled }}"
