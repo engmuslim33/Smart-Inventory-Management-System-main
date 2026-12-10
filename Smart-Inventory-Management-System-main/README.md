@@ -16,12 +16,12 @@
 
 | Name | Role | Primary Responsibilities |
 |------|------|-------------------------|
-| **Ahmed Mohamed Emam** | DevOps Lead / Project Manager | Overall project coordination, architecture decisions, CI/CD strategy, team leadership |
-| **Elwany** | Containerization & Orchestration Lead | Docker containerization, Kubernetes deployment, pod management, service mesh, container registry |
-| **Amr Gamal** | Infrastructure as Code (IaC) Engineer | Terraform scripts for AWS provisioning, infrastructure management, VPC configuration, resource optimization |
-| **Ibrahim** | Configuration Management & Automation | Ansible playbooks, server configuration, environment setup automation, package management |
-| **Mostafa** | Monitoring & Observability Engineer | Prometheus metrics, Grafana dashboards, logging (ELK/EFK), alerting rules, system health tracking |
-| **Mohamed Saad** | Application Development & Integration | Microservices development, API creation, database setup, application deployment, service integration |
+| **Ahmed Mohamed Emam** | DevOps Lead / PM · Monitoring | Project coordination, architecture decisions, Prometheus metrics, Grafana dashboards, alerting, and team leadership |
+| **Elwani Ahmed** | Containerization | Docker containerization, image optimization, Docker Compose, and container registry management |
+| **Ibrahim Mohamed** | Kubernetes | Kubernetes deployments, services, ingress, scaling, pod management, and cluster operations |
+| **Mostafa Said** | Infrastructure (IaC) | Terraform scripts for AWS provisioning, VPC configuration, infrastructure management, and resource optimization |
+| **Amr Gamal** | Configuration Management | Ansible playbooks, server configuration, environment setup automation, and package management |
+| **Muhammad Saad** | CI/CD Pipeline | GitHub Actions/Jenkins pipelines, automated testing, image publishing, and deployment automation |
 
 ---
 
