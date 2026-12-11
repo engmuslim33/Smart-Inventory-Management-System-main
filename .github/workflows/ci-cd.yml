@@ -18,7 +18,7 @@ concurrency:
 
 env:
   APP_DIR: Smart-Inventory-Management-System-main/Website/Inventory-Management-System-MERN-Stack-main
-  IMAGE_TAG: ${{ github.run_number }}-${{ github.run_attempt }}
+  IMAGE_TAG: ${{ github.run_number }}.${{ github.run_attempt }}
   NAMESPACE: smart-inventory
 
 jobs:
